@@ -1,7 +1,7 @@
 // In-browser mock backend, used only for local development and automated UI tests
 // (http://localhost/?mock). It mirrors the Supabase backend API and the database's
 // CHECK constraints so UI bugs surface the same way they would in production.
-import { ACTIVITY_COLUMNS, AppError, CATEGORY_COLUMNS, OVERRIDE_COLUMNS, TASK_COLUMNS, pick } from './schema.js';
+import { ACTIVITY_COLUMNS, AppError, CATEGORY_COLUMNS, OVERRIDE_COLUMNS, QUICK_ITEM_COLUMNS, TASK_COLUMNS, pick } from './schema.js';
 
 const DB_KEY = 'dayflow:mock-db';
 const SESSION_KEY = 'dayflow:mock-session';
@@ -42,7 +42,7 @@ export function createMockBackend() {
   /** @param {string} table */
   function rows(table) {
     const uid = /** @type {any} */ (session).userId;
-    db.rows[uid] ||= { categories: [], activities: [], overrides: [], tasks: [], profile: null };
+    db.rows[uid] ||= { categories: [], activities: [], overrides: [], tasks: [], quick: [], profile: null };
     return db.rows[uid][table];
   }
   const now = () => new Date().toISOString();
@@ -106,13 +106,21 @@ export function createMockBackend() {
     async bootstrap() {
       await gate();
       const uid = /** @type {any} */ (session).userId;
-      db.rows[uid] ||= { categories: [], activities: [], overrides: [], tasks: [], profile: null };
+      db.rows[uid] ||= { categories: [], activities: [], overrides: [], tasks: [], quick: [], profile: null };
       const r = db.rows[uid];
       r.profile ||= { id: uid, display_name: null, theme: 'system' };
       if (!r.categories.length) {
         const defs = [['עבודה', 'blue'], ['צבא', 'green'], ['כושר', 'orange'], ['חברים', 'violet'],
           ['משפחה', 'rose'], ['אישי', 'teal'], ['בילויים', 'amber'], ['אחר', 'slate']];
         defs.forEach(([name, color], i) => r.categories.push({ id: crypto.randomUUID(), name, color, sort_order: i + 1 }));
+      }
+      if (!r.quickSeeded) {
+        r.quickSeeded = true;
+        // demo presets (real accounts get theirs from the database)
+        const cat = (n) => (r.categories.find((c) => c.name === n) || {}).id || null;
+        r.quick = r.quick || [];
+        r.quick.push(...[['סלסה', 'בילויים'], ['חדר כושר', 'כושר'], ['ריצה', 'כושר'], ['יציאה עם חברים', 'חברים'], ['סרט', 'בילויים']]
+          .map(([title, c], i) => ({ id: crypto.randomUUID(), title, category_id: cat(c), sort_order: (i + 1) * 1000 })));
       }
       save();
     },
@@ -123,6 +131,22 @@ export function createMockBackend() {
     async updateProfile(_userId, patch) {
       await gate();
       Object.assign(db.rows[/** @type {any} */ (session).userId].profile, patch);
+      save();
+    },
+    async loadQuickItems() {
+      await gate();
+      return clone(rows('quick') || []).sort((a, b) => a.sort_order - b.sort_order);
+    },
+    async saveQuickItem(q) {
+      await gate();
+      const row = pick(q, QUICK_ITEM_COLUMNS);
+      if (!row.title || !row.title.trim()) throw new AppError('server', 'check violation: title');
+      upsert('quick', row);
+    },
+    async deleteQuickItem(id) {
+      await gate();
+      const r = db.rows[/** @type {any} */ (session).userId];
+      r.quick = r.quick.filter((q) => q.id !== id);
       save();
     },
     async loadCategories() {
@@ -185,6 +209,7 @@ export function createMockBackend() {
       r.categories = r.categories.filter((c) => c.id !== id);
       for (const a of r.activities) if (a.category_id === id) a.category_id = null;
       for (const t of r.tasks) if (t.category_id === id) t.category_id = null;
+      for (const q of r.quick || []) if (q.category_id === id) q.category_id = null;
       save();
     },
   };

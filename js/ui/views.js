@@ -7,7 +7,9 @@ import { PERIODS, currentPeriod, periodById } from '../lib/periods.js';
 import { describeRepeat } from '../lib/recurrence.js';
 import { h, haptic, ltr } from './dom.js';
 import { icon } from './icons.js';
-import { openActivitySheet, openCategorySheet, openCreateSheet, openPasswordSheet, openTaskSheet, segmented } from './forms.js';
+import {
+  openActivitySheet, openCategorySheet, openCreateSheet, openPasswordSheet, openQuickItemSheet, openTaskSheet, segmented,
+} from './forms.js';
 import { toast } from './overlay.js';
 import { DRAG_HINT_KEY } from './drag.js';
 
@@ -419,6 +421,18 @@ export function settingsView(store) {
         s.categories.map((c) => h('button', { type: 'button', class: 'list-row', onClick: () => openCategorySheet(store, c) },
           h('span', { class: 'dot dot-lg', dataset: { color: c.color } }), h('span', { class: 'list-label' }, c.name), icon('chevronLeft', 18))),
         h('button', { type: 'button', class: 'list-row is-accent', onClick: () => openCategorySheet(store) }, icon('plus', 20), h('span', { class: 'list-label' }, 'קטגוריה חדשה')))),
+    h('section', { class: 'group' },
+      h('h2', { class: 'group-title' }, 'הכנסה מהירה'),
+      h('div', { class: 'list' },
+        s.quickItems.map((q) => {
+          const c = store.category(q.category_id);
+          return h('button', { type: 'button', class: 'list-row', onClick: () => openQuickItemSheet(store, q) },
+            h('span', { class: 'dot dot-lg', dataset: { color: c ? c.color : 'slate' } }),
+            h('span', { class: 'list-label' }, q.title),
+            c ? h('span', { class: 'list-meta' }, c.name) : null,
+            icon('chevronLeft', 18));
+        }),
+        h('button', { type: 'button', class: 'list-row is-accent', onClick: () => openQuickItemSheet(store) }, icon('plus', 20), h('span', { class: 'list-label' }, 'פריט חדש')))),
     !isStandalone ? h('section', { class: 'group' },
       h('h2', { class: 'group-title' }, 'התקנה במסך הבית'),
       h('div', { class: 'note-card' },

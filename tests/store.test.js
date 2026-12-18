@@ -43,6 +43,7 @@ function fakeBackend() {
     deleteTask: (id) => io('deleteTask', () => db.tasks.delete(id)),
     saveCategory: (c) => io('saveCategory', () => {}),
     deleteCategory: (id) => io('deleteCategory', () => {}),
+    loadQuickItems: () => io('quick', () => []),
     updateProfile: () => io('updateProfile', () => {}),
   };
 }
@@ -317,4 +318,24 @@ test('recurring occurrence dragged to another period "this one only" lands at th
   await flush();
   assert.deepEqual(store.dayData('2026-11-23').itemsByPeriod.night.map((e) => e.inst.a.title), ['ריצה', 'קיים']);
   assert.equal(store.dayData('2026-11-24').itemsByPeriod.morning.length, 1); // series untouched
+});
+
+test('quick entry presets: add, edit, delete + undo restores in place', async () => {
+  const quick = [];
+  backend.loadQuickItems = async () => quick;
+  backend.saveQuickItem = async (q) => { const i = quick.findIndex((x) => x.id === q.id); i >= 0 ? (quick[i] = { ...q }) : quick.push({ ...q }); };
+  backend.deleteQuickItem = async (id) => { const i = quick.findIndex((x) => x.id === id); if (i >= 0) quick.splice(i, 1); };
+  await store.saveQuickItem({ title: 'סלסה', category_id: 'c1' });
+  await store.saveQuickItem({ title: 'ריצה', category_id: 'c1' });
+  assert.deepEqual(store.state.quickItems.map((q) => q.title), ['סלסה', 'ריצה']);
+  const salsa = store.state.quickItems[0];
+  await store.saveQuickItem({ id: salsa.id, title: 'סלסה בתל אביב' });
+  assert.equal(quick.find((q) => q.id === salsa.id).title, 'סלסה בתל אביב');
+  const snapshot = store.state.quickItems[0];
+  await store.deleteQuickItem(salsa.id);
+  assert.deepEqual(store.state.quickItems.map((q) => q.title), ['ריצה']);
+  await store.saveQuickItem(snapshot); // undo
+  assert.deepEqual(store.state.quickItems.map((q) => q.title), ['סלסה בתל אביב', 'ריצה']);
+  await store.deleteCategory('c1');
+  assert.ok(store.state.quickItems.every((q) => q.category_id === null));
 });

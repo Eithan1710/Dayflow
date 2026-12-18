@@ -135,7 +135,36 @@ function activityForm(store, o) {
   let periodTouched = !!src || !!(o.ctx && o.ctx.period);
   let repeatTouched = false;
 
-  const titleEl = titleInput(d.title, 'מה מתוכנן?', (t) => { d.title = t; o.onTitle(t); }, () => save());
+  const titleEl = titleInput(d.title, 'מה מתוכנן?', (t) => {
+    d.title = t;
+    o.onTitle(t);
+    if (quick && t !== quickTitle) quick.set(null); // typed something else: no preset selected
+  }, () => save());
+
+  // Quick entry: one tap fills the title and category (new activities only).
+  let quickTitle = '';
+  const quickItems = inst ? [] : store.state.quickItems;
+  const quick = quickItems.length ? chips({
+    label: 'הכנסה מהירה', scroll: true, value: null,
+    options: quickItems.map((q) => {
+      const c = store.category(q.category_id);
+      return { value: q.id, label: q.title, color: c ? c.color : undefined };
+    }),
+    onChange: (id) => {
+      const q = quickItems.find((x) => x.id === id);
+      if (!q) { quick && quick.set(null); return; }
+      quickTitle = q.title;
+      titleEl.value = q.title;
+      d.title = q.title;
+      o.onTitle(q.title);
+      if (q.category_id && store.category(q.category_id)) {
+        d.category_id = q.category_id;
+        cats.set(q.category_id);
+      }
+      titleEl.blur();
+    },
+  }) : null;
+  if (quick) quick.el.classList.add('quick-chips');
 
   const periodChips = chips({
     label: 'חלק ביום', value: d.all_day ? 'all_day' : d.period, options: PERIOD_CHOICES, compact: true,
@@ -229,6 +258,7 @@ function activityForm(store, o) {
   ), hasAdvanced);
 
   const el = h('div', { class: 'form-stack' },
+    quick ? field('הכנסה מהירה', quick.el, { icon: 'sparkle', class: 'field-quick' }) : null,
     titleEl,
     field('מתי ביום', periodChips.el),
     field('יום', dateChips.el),
@@ -536,6 +566,39 @@ export function openCategorySheet(store, cat) {
     footer: saveBtn, headerActions: del,
   });
   if (!cat) name.focus();
+}
+
+// =====================================================================
+// Quick entry preset sheet
+// =====================================================================
+/** @param {Store} store @param {any} [item] */
+export function openQuickItemSheet(store, item) {
+  const d = { title: item ? item.title : '', category_id: item ? item.category_id : null };
+  const saveBtn = /** @type {HTMLButtonElement} */ (h('button', { type: 'button', class: 'btn btn-primary btn-block', onClick: save }, item ? 'שמירה' : 'הוספה'));
+  saveBtn.disabled = !d.title.trim();
+  const name = titleInput(d.title, 'למשל: חדר כושר', (v) => { d.title = v; saveBtn.disabled = !v.trim(); }, save);
+  name.maxLength = 60;
+  const cats = categoryChips(store.state.categories, d.category_id, (v) => { d.category_id = v; });
+  function save() {
+    const title = d.title.trim();
+    if (!title) return;
+    sheet.close();
+    void store.saveQuickItem(item ? { id: item.id, title, category_id: d.category_id } : { title, category_id: d.category_id });
+  }
+  const del = item ? h('button', {
+    type: 'button', class: 'icon-btn is-danger', 'aria-label': 'מחיקה',
+    onClick: () => {
+      sheet.close();
+      void store.deleteQuickItem(item.id);
+      toast(`"${item.title}" הוסר מההכנסה המהירה`, { action: 'ביטול', onAction: () => store.saveQuickItem(item) });
+    },
+  }, icon('trash', 20)) : null;
+  const sheet = openSheet({
+    title: item ? 'עריכת פריט' : 'פריט חדש להכנסה מהירה',
+    body: h('div', { class: 'form form-stack' }, name, store.state.categories.length ? field('קטגוריה', cats.el) : null),
+    footer: saveBtn, headerActions: del,
+  });
+  if (!item) name.focus();
 }
 
 // =====================================================================

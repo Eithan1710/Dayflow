@@ -63,6 +63,8 @@ export function createStore(backend, hooks) {
     today: todayKey(),
     /** @type {any[]} */
     categories: [],
+    /** @type {{id: string, title: string, category_id: string|null, sort_order: number}[]} */
+    quickItems: [],
     /** @type {Map<string, Activity>} */
     activities: new Map(),
     /** @type {Map<string, any>} */
@@ -159,11 +161,13 @@ export function createStore(backend, hooks) {
     state.loadError = false;
     try {
       await backend.bootstrap();
-      const [profile, categories, recurring, tasks] = await Promise.all([
+      const [profile, categories, recurring, tasks, quickItems] = await Promise.all([
         backend.loadProfile(), backend.loadCategories(), backend.loadRecurring(), backend.loadTasks(),
+        backend.loadQuickItems().catch(() => []), // presets are a convenience: never block the app
       ]);
       state.profile = profile;
       state.categories = categories;
+      state.quickItems = quickItems;
       state.activities = new Map(recurring.map((a) => [a.id, a]));
       state.overrides = new Map();
       state.tasks = new Map(tasks.map((t) => [t.id, t]));
@@ -194,13 +198,15 @@ export function createStore(backend, hooks) {
       state.today = today;
     }
     try {
-      const [categories, recurring, tasks] = await Promise.all([
+      const [categories, recurring, tasks, quickItems] = await Promise.all([
         backend.loadCategories(), backend.loadRecurring(), backend.loadTasks(),
+        backend.loadQuickItems().catch(() => state.quickItems),
       ]);
       const months = [...state.loadedMonths];
       const ranges = await Promise.all(months.map((m) => backend.loadRange(startOfMonth(m + '-01'), endOfMonth(m + '-01'))));
       if (pending > 0) return; // a local change started meanwhile; keep local state
       state.categories = categories;
+      state.quickItems = quickItems;
       state.tasks = new Map(tasks.map((t) => [t.id, t]));
       const acts = new Map(recurring.map((a) => [a.id, a]));
       const ovs = new Map();
@@ -623,18 +629,48 @@ export function createStore(backend, hooks) {
     const before = state.categories;
     const touchedActs = [...state.activities.values()].filter((a) => a.category_id === id);
     const touchedTasks = [...state.tasks.values()].filter((t) => t.category_id === id);
+    const quickBefore = state.quickItems;
     return optimistic(
       () => {
         state.categories = before.filter((c) => c.id !== id);
+        state.quickItems = state.quickItems.map((q) => (q.category_id === id ? { ...q, category_id: null } : q));
         touchedActs.forEach((a) => putActivity({ ...a, category_id: null }));
         touchedTasks.forEach((t) => state.tasks.set(t.id, { ...t, category_id: null }));
       },
       () => {
         state.categories = before;
+        state.quickItems = quickBefore;
         touchedActs.forEach(putActivity);
         touchedTasks.forEach((t) => state.tasks.set(t.id, t));
       },
       () => backend.deleteCategory(id),
+    );
+  }
+
+  // ---------- quick entry presets ----------
+  /** Creates (no id), updates, or restores (id not in the list, e.g. undo) a preset. */
+  function saveQuickItem(q) {
+    const before = state.quickItems;
+    const existing = q.id ? before.find((x) => x.id === q.id) : null;
+    const item = existing
+      ? { ...existing, ...q }
+      : { category_id: null, sort_order: Math.max(0, ...before.map((x) => x.sort_order)) + 1000, ...q, id: q.id || newId() };
+    return optimistic(
+      () => {
+        state.quickItems = existing
+          ? before.map((x) => (x.id === item.id ? item : x))
+          : [...before, item].sort((a, b) => a.sort_order - b.sort_order);
+      },
+      () => { state.quickItems = before; },
+      () => backend.saveQuickItem(item),
+    );
+  }
+  function deleteQuickItem(id) {
+    const before = state.quickItems;
+    return optimistic(
+      () => { state.quickItems = before.filter((x) => x.id !== id); },
+      () => { state.quickItems = before; },
+      () => backend.deleteQuickItem(id),
     );
   }
 
@@ -662,7 +698,7 @@ export function createStore(backend, hooks) {
     instancesOn, dayData, category, colorOf,
     createActivity, updateActivity, detachOccurrence, toggleActivity, moveInstance, moveToPeriod, arrangePeriod, duplicateActivity, deleteActivity,
     createTask, updateTask, toggleTask, deleteTask, moveTaskToPeriod,
-    saveCategory, deleteCategory, setTheme, changePassword,
+    saveCategory, deleteCategory, saveQuickItem, deleteQuickItem, setTheme, changePassword,
     get pending() { return pending; },
   };
 }

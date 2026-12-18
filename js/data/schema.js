@@ -9,6 +9,7 @@ export const TASK_COLUMNS = [
   'priority', 'completed', 'completed_at', 'sort_order', 'period_order',
 ];
 export const CATEGORY_COLUMNS = ['id', 'name', 'color', 'sort_order'];
+export const QUICK_ITEM_COLUMNS = ['id', 'title', 'category_id', 'sort_order'];
 export const OVERRIDE_COLUMNS = ['activity_id', 'occurrence_date', 'completed', 'cancelled'];
 
 export const COLORS = ['slate', 'blue', 'indigo', 'violet', 'rose', 'orange', 'amber', 'green', 'teal'];

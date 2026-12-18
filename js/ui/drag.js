@@ -70,8 +70,9 @@ export function attachDayDrag(main, store) {
       offX: pending.x - rect.left, offY: pending.y - rect.top,
       x: pending.x, y: pending.y, target: null, index: 0, line, raf: 0,
     };
+    // Touch: touchend.preventDefault already cancels the click. Mouse: swallow the click after the drop.
+    suppressClick = pending.mouse;
     pending = null;
-    suppressClick = true;
     try { localStorage.setItem(DRAG_HINT_KEY, '1'); } catch { /* ignore */ }
     haptic();
     move(drag.x, drag.y);

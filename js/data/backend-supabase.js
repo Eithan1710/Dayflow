@@ -3,7 +3,7 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { AUTH_STORAGE_KEY, SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, USER_EMAIL_DOMAIN } from '../config.js';
 import {
-  ACTIVITY_COLUMNS, AppError, CATEGORY_COLUMNS, OVERRIDE_COLUMNS, TASK_COLUMNS,
+  ACTIVITY_COLUMNS, AppError, CATEGORY_COLUMNS, OVERRIDE_COLUMNS, QUICK_ITEM_COLUMNS, TASK_COLUMNS,
   normalizeActivity, pick, usernameToEmail,
 } from './schema.js';
 
@@ -166,6 +166,15 @@ export function createSupabaseBackend() {
     },
     async deleteCategory(id) {
       await run(sb.from('df_categories').delete().eq('id', id));
+    },
+    async loadQuickItems() {
+      return run(sb.from('df_quick_items').select('id, title, category_id, sort_order').order('sort_order').order('created_at'));
+    },
+    async saveQuickItem(q) {
+      await run(sb.from('df_quick_items').upsert(pick(q, QUICK_ITEM_COLUMNS), { onConflict: 'id' }));
+    },
+    async deleteQuickItem(id) {
+      await run(sb.from('df_quick_items').delete().eq('id', id));
     },
   };
 }
